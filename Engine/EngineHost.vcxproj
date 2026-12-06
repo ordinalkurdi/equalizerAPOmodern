@@ -301,5 +301,7 @@
   </ImportGroup>
   <PropertyGroup>
     <TargetName>eapo-engine</TargetName>
+    <!-- this project lives in Engine\, the shared headers (FilterEngine.h, stdafx.h, ...) in the repo root -->
+    <IncludePath>$(ProjectDir)..;$(IncludePath)</IncludePath>
   </PropertyGroup>
 </Project>
