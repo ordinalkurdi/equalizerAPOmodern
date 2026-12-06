@@ -1,3 +1,9 @@
+# Equalizer APO Studio (Electron) is now the main app
+
+See `studio/README.md`. It replaces the Qt Mixer, the Editor and the Device Selector. The CI job `studio` builds its
+installer (`EqualizerAPO-Studio-x64`) from the native engine `eapo-engine.exe` (`Engine/EngineHost.vcxproj`).
+The sections below describe the earlier Qt-based Mixer and are kept for reference; the driver and engine parts still apply.
+
 # Building and running the combined app
 
 ## What is in the repo now

@@ -248,7 +248,8 @@ jobs:
           "Common.vcxproj",
           "EqualizerAPO\EqualizerAPO.vcxproj",
           "Benchmark\Benchmark.vcxproj",
-          "VoicemeeterClient\VoicemeeterClient.vcxproj"
+          "VoicemeeterClient\VoicemeeterClient.vcxproj",
+          "Engine\EngineHost.vcxproj"
         )
 
         # Set LIB environment variable so linker can find our libraries
@@ -476,7 +477,8 @@ jobs:
         $requiredFiles = @(
           "EqualizerAPO\${{ matrix.platform }}\Release\EqualizerAPO.dll",
           "Benchmark\${{ matrix.platform }}\Release\Benchmark.exe",
-          "VoicemeeterClient\${{ matrix.platform }}\Release\VoicemeeterClient.exe"
+          "VoicemeeterClient\${{ matrix.platform }}\Release\VoicemeeterClient.exe",
+          "Engine\${{ matrix.platform }}\Release\eapo-engine.exe"
         )
 
         foreach ($file in $requiredFiles) {
@@ -693,3 +695,49 @@ jobs:
         path: ${{ github.workspace }}\Setup\*.exe
         if-no-files-found: warn
         retention-days: 90
+
+  # The Electron app ("Equalizer APO Studio"): UI + this native engine in one installer
+  studio:
+    name: Studio (Electron installer)
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+
+      # engine + its DLLs (fftw, sndfile) from the x64 build
+      - uses: actions/download-artifact@v4
+        with:
+          name: EqualizerAPO-x64-avx2
+          path: studio/engine-bin
+
+      - name: Check engine, fetch the Visual C++ runtime for the installer
+        shell: pwsh
+        run: |
+          Get-ChildItem studio/engine-bin | Select-Object Name, Length
+          if (-not (Test-Path studio/engine-bin/eapo-engine.exe)) { Write-Error "eapo-engine.exe is missing in the build artifact"; exit 1 }
+          if (-not (Test-Path studio/engine-bin/vc_redist.x64.exe)) {
+            Invoke-WebRequest https://aka.ms/vs/17/release/vc_redist.x64.exe -OutFile studio/engine-bin/vc_redist.x64.exe
+          }
+
+      - name: Test, typecheck and package
+        working-directory: studio
+        shell: pwsh
+        run: |
+          npm ci
+          npm test
+          npm run typecheck
+          npm run dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EqualizerAPO-Studio-x64
+          path: studio/dist/*.exe
+          if-no-files-found: error
+          retention-days: 90
