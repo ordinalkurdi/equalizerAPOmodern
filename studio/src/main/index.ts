@@ -38,6 +38,7 @@ function createWindow(): void {
     backgroundColor: '#23282c',
     title: 'Equalizer APO Studio',
     autoHideMenuBar: true,
+    frame: false, // the app draws its own title bar (like the FL Studio mixer)
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
   })
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
@@ -91,6 +92,20 @@ app.whenReady().then(async () => {
   ipcMain.handle('presets', () => store.presets())
   ipcMain.handle('preset:save', (_e, name: string, strip: Strip) => store.savePreset(name, strip))
   ipcMain.handle('preset:load', (_e, name: string) => store.loadPreset(name))
+  ipcMain.handle('panel:open', async (_e, stripId: string, slot: number, library: string, extra: string) => {
+    try {
+      await controller.openPanel(stripId, slot, library, extra)
+    } catch (e) {
+      throw new Error((e as Error).message.replace(/^Error invoking remote method.*?: Error: /, ''))
+    }
+  })
+  ipcMain.handle('panel:close', (_e, stripId: string, slot: number) => controller.closePanel(stripId, slot))
+  ipcMain.handle('window:control', (_e, action: 'minimize' | 'maximize' | 'close') => {
+    if (!win) return
+    if (action === 'minimize') win.minimize()
+    else if (action === 'maximize') win.isMaximized() ? win.unmaximize() : win.maximize()
+    else win.close()
+  })
   ipcMain.handle('pickFile', async (_e, kind: 'ir' | 'vst') => {
     const filters =
       kind === 'ir'
@@ -103,6 +118,8 @@ app.whenReady().then(async () => {
   controller.on('levels', (l) => send('levels', l))
   controller.on('status', (s) => send('status', s))
   controller.on('message', (m) => send('message', m))
+  controller.on('panel', (id: string, slot: number, extra: string) => send('panel:state', id, slot, extra))
+  controller.on('panelClosed', (id: string, slot: number) => send('panel:closed', id, slot))
   controller.on('assigned', (id: string, virtualId: string) => send('assigned', id, virtualId))
 
   createWindow()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { stripToConfig, slotLines } from '../src/shared/configWriter'
+import { stripToConfig, slotLines, channelMatrix } from '../src/shared/configWriter'
 import { biquad, magnitudeDb, peqResponse, graphicResponse, logSpace } from '../src/shared/dsp'
 import { EFFECTS, GRAPHIC_FREQS, newBand, newStrip } from '../src/shared/effects'
 
@@ -59,5 +59,40 @@ describe('dsp', () => {
     g[17] = 6 // 1 kHz
     expect(graphicResponse(g, [1000])[0]).toBeCloseTo(6)
     expect(graphicResponse(g, [20])[0]).toBeCloseTo(0)
+  })
+})
+
+describe('channel controls', () => {
+  it('identity writes nothing, swap / invert / mono / pan write one Copy line', () => {
+    const s = newStrip(0, 'a')
+    expect(channelMatrix(s)).toBeNull()
+    expect(stripToConfig(s)).not.toContain('Copy:')
+    s.swap = true
+    expect(stripToConfig(s)).toContain('Copy: L=1*R R=1*L')
+    s.swap = false
+    s.invert = true
+    expect(stripToConfig(s)).toContain('Copy: L=-1*L R=-1*R')
+    s.invert = false
+    s.mono = true
+    expect(stripToConfig(s)).toContain('Copy: L=0.5*L+0.5*R R=0.5*L+0.5*R')
+    s.mono = false
+    s.pan = 0.5
+    expect(stripToConfig(s)).toContain('Copy: L=0.5*L R=1*R')
+    s.pan = -0.25
+    expect(stripToConfig(s)).toContain('Copy: L=1*L R=0.75*R')
+  })
+  it('delay and the 3 band equalizer', () => {
+    const s = newStrip(0, 'a')
+    s.delayMs = 12.5
+    s.eq.low.gain = 4
+    s.eq.high = { gain: -3, freq: 9000, q: 0.7 }
+    let t = stripToConfig(s)
+    expect(t).toContain('Delay: 12.5 ms')
+    expect(t).toContain('Filter: ON LS Fc 120 Hz Gain 4 dB Q 0.7')
+    expect(t).toContain('Filter: ON HS Fc 9000 Hz Gain -3 dB Q 0.7')
+    expect(t).not.toContain('ON PK') // flat mid band writes nothing
+    s.delayOn = false
+    t = stripToConfig(s)
+    expect(t).not.toContain('Delay:')
   })
 })

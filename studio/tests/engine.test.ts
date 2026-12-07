@@ -46,6 +46,31 @@ describe('NativeEngine (line protocol)', () => {
   })
 })
 
+describe('plug-in panel', () => {
+  it('opens a panel, forwards state changes and closing, reports errors', async () => {
+    const e = new NativeEngine(join(__dirname, 'fake-engine.cjs'))
+    try {
+      const state = new Promise<unknown[]>((res) => e.once('panel', (...a) => res(a)))
+      const closed = new Promise<unknown[]>((res) => e.once('panelClosed', (...a) => res(a)))
+      await e.openPanel('s1', 2, 'C:\\VST3\\Comp.vst3', '')
+      expect(await state).toEqual(['s1', 2, 'ChunkData "abc"'])
+      expect(await closed).toEqual(['s1', 2])
+      await expect(e.openPanel('s1', 0, '', '')).rejects.toThrow('No plug-in file selected')
+      await e.closePanel('s1', 2)
+    } finally {
+      e.dispose()
+    }
+  })
+  it('the controller passes the events on', async () => {
+    const c = new Controller(new MockEngine(), tmp())
+    const got = new Promise<unknown[]>((res) => c.once('panel', (...a) => res(a)))
+    await c.openPanel('s1', 1, 'x.vst3', '')
+    expect(await got).toEqual(['s1', 1, expect.stringContaining('ChunkData')])
+    await expect(c.openPanel('s1', 1, '  ', '')).rejects.toThrow()
+    c.dispose()
+  })
+})
+
 describe('Controller', () => {
   it('assigns different driver endpoints to different strips and writes the config', async () => {
     const store = tmp()

@@ -18,10 +18,15 @@ const api: StudioApi = {
   savePreset: (n, s) => ipcRenderer.invoke('preset:save', n, s),
   loadPreset: (n) => ipcRenderer.invoke('preset:load', n),
   pickFile: (k) => ipcRenderer.invoke('pickFile', k),
+  openPanel: (id, slot, lib, extra) => ipcRenderer.invoke('panel:open', id, slot, lib, extra),
+  closePanel: (id, slot) => ipcRenderer.invoke('panel:close', id, slot),
+  windowControl: (a) => ipcRenderer.invoke('window:control', a),
   onLevels: (cb) => on('levels', cb),
   onStatus: (cb) => on('status', cb),
   onMessage: (cb) => on('message', cb),
-  onAssigned: (cb) => on('assigned', cb)
+  onAssigned: (cb) => on('assigned', cb),
+  onPanelState: (cb) => on('panel:state', cb),
+  onPanelClosed: (cb) => on('panel:closed', cb)
 }
 
 contextBridge.exposeInMainWorld('studio', api)

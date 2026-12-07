@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import { useSyncExternalStore } from 'react'
 import { getLevel, subscribeLevel } from '../levelStore'
 
+/** thin vertical peak meter */
 export function Meter({ id }: { id: string }): ReactElement {
   const level = useSyncExternalStore(
     (cb) => subscribeLevel(id, cb),

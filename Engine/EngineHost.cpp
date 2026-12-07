@@ -5,12 +5,16 @@
 //   response  {"id":<id>,"ok":true,...}   or   {"id":<id>,"ok":false,"error":"..."}
 //   events    {"event":"levels","v":{"<stripId>":0.42,...}}   every 50 ms while streams run
 //             {"event":"lost","stripId":"..."}                 a device of that stream was removed / changed
+//             {"event":"panel","stripId":"..","slot":N,"extra":"ChunkData \"..\""}   plug-in parameters changed in its window
+//             {"event":"panelClosed","stripId":"..","slot":N}
 //
 // Commands
 //   devices                                   real render + capture endpoints (driver endpoints excluded)
 //   pool                                      the virtual endpoints of the EapoVad driver
-//   start <stripId> <virtualId> <physicalId> <configPath> <physicalName> <virtualName>
+//   start <stripId> <virtualId> <physicalId> <configPath> <physicalName> <virtualName> [<latencyMs>]
 //   stop <stripId>
+//   panel <stripId> <slot> <library> <extra>  open the window of a VST plug-in (extra = options after Library "...")
+//   closepanel <stripId> <slot>
 //   quit
 #include "stdafx.h"
 #include <initguid.h>
@@ -32,6 +36,7 @@
 #include <fcntl.h>
 #include <io.h>
 #include "VirtualDeviceStream.h"
+#include "PluginPanel.h"
 
 using Microsoft::WRL::ComPtr;
 using eapo::VirtualDeviceStream;
@@ -194,6 +199,7 @@ struct Running
 std::mutex streamsMutex;
 std::map<std::string, Running> streams;
 std::atomic<bool> quitting{false};
+std::unique_ptr<eapo::PluginPanels> panels;
 
 void levelLoop()
 {
@@ -278,6 +284,8 @@ void handle(const std::vector<std::string>& p)
 		o.physicalDeviceId = fromUtf8(p[4]);
 		o.configPath = fromUtf8(p[5]);
 		o.deviceName = fromUtf8(p[6]);
+		if (p.size() >= 9)
+			o.targetLatencyMs = (unsigned)(std::min)(500, (std::max)(10, atoi(p[8].c_str())));
 
 		Running r;
 		r.stream.reset(new VirtualDeviceStream());
@@ -309,6 +317,19 @@ void handle(const std::vector<std::string>& p)
 		old.reset(); // stops the threads outside of the lock
 		reply(id, true, "");
 	}
+	else if (cmd == "panel" && p.size() >= 5)
+	{
+		std::wstring error;
+		if (panels->open(p[2], atoi(p[3].c_str()), fromUtf8(p[4]), p.size() >= 6 ? fromUtf8(p[5]) : L"", error))
+			reply(id, true, "");
+		else
+			fail(id, toUtf8(error));
+	}
+	else if (cmd == "closepanel" && p.size() >= 4)
+	{
+		panels->close(p[2], atoi(p[3].c_str()));
+		reply(id, true, "");
+	}
 	else if (cmd == "quit")
 	{
 		quitting = true;
@@ -324,12 +345,21 @@ int wmain()
 	CoInitializeEx(NULL, COINIT_MULTITHREADED);
 	_setmode(_fileno(stdout), _O_BINARY); // no CRLF translation: the protocol is LF terminated
 
+	panels.reset(new eapo::PluginPanels(
+		[](const std::string& stripId, int slot, const std::wstring& extra) {
+			emit("{\"event\":\"panel\",\"stripId\":" + jsonString(stripId) + ",\"slot\":" + std::to_string(slot) + ",\"extra\":" + jsonString(toUtf8(extra)) + "}");
+		},
+		[](const std::string& stripId, int slot) {
+			emit("{\"event\":\"panelClosed\",\"stripId\":" + jsonString(stripId) + ",\"slot\":" + std::to_string(slot) + "}");
+		}));
+
 	std::thread levels(levelLoop);
 	std::string line;
 	while (!quitting && std::getline(std::cin, line))
 		handle(split(line));
 
 	quitting = true;
+	panels->closeAll();
 	levels.join();
 	{
 		std::lock_guard<std::mutex> lock(streamsMutex);

@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 
 import { join } from 'node:path'
 import type { AppState, Strip } from '../shared/types'
 import { SLOT_COUNT } from '../shared/types'
-import { emptySlot } from '../shared/effects'
+import { defaultEq, emptySlot, newStrip } from '../shared/effects'
 import { stripToConfig } from '../shared/configWriter'
 
 const safeName = (n: string): string => n.replace(/[\\/:*?"<>|]/g, '').trim()
@@ -36,10 +36,15 @@ export class Store {
   load(): AppState {
     try {
       const s = JSON.parse(readFileSync(this.stateFile, 'utf8')) as AppState
-      const strips = (s.strips ?? []).map((st) => ({
-        ...st,
-        slots: Array.from({ length: SLOT_COUNT }, (_, i) => st.slots?.[i] ?? emptySlot())
-      }))
+      const strips = (s.strips ?? []).map((st) => {
+        const base = newStrip(0, st.id) // defaults for fields that older files do not have
+        return {
+          ...base,
+          ...st,
+          eq: { ...defaultEq(), ...(st.eq ?? {}) },
+          slots: Array.from({ length: SLOT_COUNT }, (_, i) => st.slots?.[i] ?? emptySlot())
+        }
+      })
       return { strips, selected: strips.some((x) => x.id === s.selected) ? s.selected : (strips[0]?.id ?? '') }
     } catch {
       return { strips: [], selected: '' }

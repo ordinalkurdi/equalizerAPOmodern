@@ -57,6 +57,8 @@ export class NativeEngine extends EventEmitter implements Engine {
       msg.ok === false ? p.reject(new Error(msg.error ?? 'engine error')) : p.resolve(msg)
     } else if (msg.event === 'levels') this.emit('levels', msg.v ?? {})
     else if (msg.event === 'lost') this.emit('lost', String(msg.stripId))
+    else if (msg.event === 'panel') this.emit('panel', String(msg.stripId), Number(msg.slot), String(msg.extra ?? ''))
+    else if (msg.event === 'panelClosed') this.emit('panelClosed', String(msg.stripId), Number(msg.slot))
   }
 
   private request(cmd: string, ...args: string[]): Promise<any> {
@@ -81,12 +83,20 @@ export class NativeEngine extends EventEmitter implements Engine {
   }
 
   async start(o: StartOptions): Promise<{ renamed: boolean }> {
-    const r = await this.request('start', o.stripId, o.virtualId, o.physicalId, o.configPath, o.physicalName, o.virtualName)
+    const r = await this.request('start', o.stripId, o.virtualId, o.physicalId, o.configPath, o.physicalName, o.virtualName, String(o.latencyMs))
     return { renamed: !!r.renamed }
   }
 
   async stop(stripId: string): Promise<void> {
     await this.request('stop', stripId)
+  }
+
+  async openPanel(stripId: string, slot: number, library: string, extra: string): Promise<void> {
+    await this.request('panel', stripId, String(slot), library, extra)
+  }
+
+  async closePanel(stripId: string, slot: number): Promise<void> {
+    await this.request('closepanel', stripId, String(slot))
   }
 
   dispose(): void {

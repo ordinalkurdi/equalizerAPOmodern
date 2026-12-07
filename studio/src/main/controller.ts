@@ -22,6 +22,8 @@ export class Controller extends EventEmitter {
   private attach(engine: Engine): void {
     engine.on('levels', (l) => this.emit('levels', l))
     engine.on('lost', (stripId: string) => void this.restart(stripId))
+    engine.on('panel', (id: string, slot: number, extra: string) => this.emit('panel', id, slot, extra))
+    engine.on('panelClosed', (id: string, slot: number) => this.emit('panelClosed', id, slot))
     engine.on('crashed', () => this.emit('message', 'The audio engine stopped unexpectedly.'))
   }
 
@@ -89,12 +91,21 @@ export class Controller extends EventEmitter {
         physicalName: strip.physicalName,
         virtualId: chosen.id,
         virtualName: strip.name,
-        configPath: this.store.configPath(strip)
+        configPath: this.store.configPath(strip),
+        latencyMs: strip.latencyMs
       })
       return { ok: true, virtualId: chosen.id, renamed: r.renamed }
     } catch (e) {
       return { ok: false, error: (e as Error).message }
     }
+  }
+
+  async openPanel(stripId: string, slot: number, library: string, extra: string): Promise<void> {
+    await this.engine.openPanel(stripId, slot, library, extra)
+  }
+
+  async closePanel(stripId: string, slot: number): Promise<void> {
+    await this.engine.closePanel(stripId, slot)
   }
 
   async release(stripId: string): Promise<void> {

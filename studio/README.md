@@ -19,6 +19,17 @@ custom lines), presets, meters. No Device Selector, no separate Editor. The orig
 * `../Engine/EngineHost.cpp`  the native engine; protocol described at the top of that file
 * The engine runs in its own process, so a crashing VST plug-in can not take the UI down.
 
+## The window (FL Studio mixer layout)
+* **Left:** a row of strips, one per virtual device - number, vertical name (double-click = rename), level meter, enable LED,
+  **pan knob**, swap L/R, invert phase, fader, mute, mono, delay (click = set, right-click = on/off). Top bar: `+` adds a
+  strip, preset selector + Save, Delete.
+* **Right:** title bar with window buttons (the window is frameless), the **device selector** (output -> virtual output,
+  input -> virtual input) with a delay button, the **10 effect slots**, the built-in **3-band Equalizer** (graph, 3 gain
+  faders, frequency and Q knobs), the stream latency and the name of the virtual device.
+* **Slots:** click the name to choose the effect, the triangle opens the built-in editor. The **round button** at the
+  right of a VST slot **opens the plug-in's own panel** (a native window in the engine process); parameter changes are
+  saved into the slot (`ChunkData "..."`) and therefore into that strip's `config.txt` and heard immediately.
+
 Each strip writes `<data dir>/devices/<id>/config.txt` (Preamp = fader, then one line per slot). The engine's
 FilterEngine watches that file and reloads on every change, so edits are heard immediately.
 Data dir: `%APPDATA%\Equalizer APO Studio\data` (`studio.json`, `presets\`, `devices\`).
@@ -41,8 +52,8 @@ The virtual audio driver is packaged separately (see `driver/README.txt`).
 
 ## Not done yet
 * **Virtual inputs (microphones):** the UI offers them, the engine rejects them until the driver has cable pairs.
-* **VST3 plug-in GUIs:** plug-ins are loaded through the config line; their own windows are not shown yet
-  (plan: the engine opens them in a native window).
+* **VST plug-in panels** are implemented in the engine (`Engine/PluginPanel.cpp`, using the existing `VSTPluginInstance`)
+  but have never been run on Windows. Plug-in crashes in the panel are caught (SEH) so the audio engine keeps running.
 * Driver install from inside the app, renaming of the Windows endpoint without administrator rights.
 * The old Qt apps (`Mixer/`, `Editor/`, `DeviceSelector/`) are still in the repo and built; they can be removed once
   Studio has the missing pieces.

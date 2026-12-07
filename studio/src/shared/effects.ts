@@ -1,4 +1,4 @@
-import type { Band, EffectType, FilterType, Slot, Strip } from './types'
+import type { Band, ChannelEq, EffectType, FilterType, Slot, Strip } from './types'
 import { SLOT_COUNT } from './types'
 
 /** 31 ISO third-octave centre frequencies */
@@ -49,6 +49,12 @@ export const effectLabel = (t: EffectType | null): string => EFFECTS.find((e) =>
 
 export const emptySlot = (): Slot => ({ type: null, enabled: true })
 
+export const defaultEq = (): ChannelEq => ({
+  low: { gain: 0, freq: 120, q: 0.7 },
+  mid: { gain: 0, freq: 1000, q: 1 },
+  high: { gain: 0, freq: 8000, q: 0.7 }
+})
+
 export function newStrip(index: number, id: string): Strip {
   return {
     id,
@@ -62,6 +68,14 @@ export function newStrip(index: number, id: string): Strip {
     volumeDb: 0,
     muted: false,
     enabled: true,
+    pan: 0,
+    swap: false,
+    invert: false,
+    mono: false,
+    delayMs: 0,
+    delayOn: true,
+    latencyMs: 40,
+    eq: defaultEq(),
     slots: Array.from({ length: SLOT_COUNT }, emptySlot)
   }
 }

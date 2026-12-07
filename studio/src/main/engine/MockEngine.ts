@@ -47,6 +47,16 @@ export class MockEngine extends EventEmitter implements Engine {
     this.running.delete(stripId)
   }
 
+  async openPanel(stripId: string, slot: number, library: string): Promise<void> {
+    if (!library.trim()) throw new Error('No plug-in file selected.')
+    // pretend the user tweaked a knob in the plug-in window
+    setTimeout(() => this.emit('panel', stripId, slot, `ChunkData "mock-${Date.now() % 1000}"`), 1200)
+  }
+
+  async closePanel(stripId: string, slot: number): Promise<void> {
+    this.emit('panelClosed', stripId, slot)
+  }
+
   dispose(): void {
     clearInterval(this.timer)
   }

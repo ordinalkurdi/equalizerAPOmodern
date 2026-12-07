@@ -1,15 +1,20 @@
 import type { ReactElement } from 'react'
-import type { Slot } from '../../../shared/types'
+import { useState } from 'react'
+import type { EffectType, Slot } from '../../../shared/types'
 import { EFFECTS, effectLabel, emptySlot } from '../../../shared/effects'
 import { slotLines } from '../../../shared/configWriter'
 import { DelayEditor, FileEditor, GraphicEditor, PeqEditor, PreampEditor, TextEditor } from './Editors'
+import { EffectMenu } from './EffectMenu'
+import { Icon } from './Icons'
 
 interface Props {
   index: number
   slot: Slot
   open: boolean
+  panelOpen: boolean
   onToggleOpen: () => void
   onChange: (slot: Slot) => void
+  onOpenPanel: () => void
 }
 
 function summary(slot: Slot): string {
@@ -20,15 +25,24 @@ function summary(slot: Slot): string {
       return `${slot.bands.filter((b) => b.on).length} bands`
     case 'graphic':
       return slot.gains.some((g) => g !== 0) ? 'custom curve' : 'flat'
+    case 'vst':
+      return slot.library.split(/[\\/]/).pop()?.replace(/\.(vst3|dll)$/i, '') ?? ''
     default:
       return slotLines(slot)[0]?.replace(/^[A-Za-z]+:\s*/, '') ?? ''
   }
 }
 
-export function SlotRow({ index, slot, open, onToggleOpen, onChange }: Props): ReactElement {
+export function SlotRow({ index, slot, open, panelOpen, onToggleOpen, onChange, onOpenPanel }: Props): ReactElement {
+  const [menu, setMenu] = useState(false)
   const empty = slot.type === null
-  // shallow patch helper: keeps the discriminated union intact
-  const set = (p: Partial<Slot>): void => onChange({ ...slot, ...p } as Slot)
+  const isVst = slot.type === 'vst'
+  const set = (p: Partial<Slot>): void => onChange({ ...slot, ...p } as Slot) // keeps the discriminated union intact
+
+  const pick = (t: EffectType | null): void => {
+    setMenu(false)
+    if (t === slot.type) return
+    onChange(t === null ? emptySlot() : { ...EFFECTS.find((x) => x.type === t)!.create(), enabled: true })
+  }
 
   let editor: ReactElement | null = null
   if (open) {
@@ -50,14 +64,19 @@ export function SlotRow({ index, slot, open, onToggleOpen, onChange }: Props): R
         break
       case 'vst':
         editor = (
-          <FileEditor
-            label="Plug-in"
-            kind="vst"
-            value={slot.library}
-            placeholder="C:\...\plugin.vst3"
-            onChange={(library) => set({ library })}
-            extra={{ label: 'Options', value: slot.extra, placeholder: 'e.g. ChunkData "..."', onChange: (extra) => set({ extra }) }}
-          />
+          <>
+            <FileEditor
+              label="Plug-in"
+              kind="vst"
+              value={slot.library}
+              placeholder="C:\...\plugin.vst3"
+              onChange={(library) => set({ library })}
+              extra={{ label: 'Options', value: slot.extra, placeholder: 'saved automatically from the plug-in panel', onChange: (extra) => set({ extra }) }}
+            />
+            <button className="btn small" disabled={!slot.library.trim()} onClick={onOpenPanel}>
+              Open plug-in panel
+            </button>
+          </>
         )
         break
       case 'copy':
@@ -70,30 +89,28 @@ export function SlotRow({ index, slot, open, onToggleOpen, onChange }: Props): R
   }
 
   return (
-    <div className={`slot${empty ? ' empty' : ''}${open ? ' open' : ''}`}>
-      <div className="slot-head">
-        <button className={`led${slot.enabled && !empty ? ' on' : ''}`} disabled={empty} title="Enable / disable this effect" onClick={() => set({ enabled: !slot.enabled })} />
-        <span className="slot-index">Slot {index + 1}</span>
-        <select
-          value={slot.type ?? ''}
-          onChange={(e) => {
-            const t = e.target.value
-            onChange(t === '' ? emptySlot() : { ...EFFECTS.find((x) => x.type === t)!.create(), enabled: true })
-          }}
-        >
-          <option value="">{effectLabel(null)}</option>
-          {EFFECTS.map((x) => (
-            <option key={x.type} value={x.type}>
-              {x.label}
-            </option>
-          ))}
-        </select>
-        <button className="icon" disabled={empty} onClick={onToggleOpen} title={open ? 'Close editor' : 'Edit'}>
+    <div className={`fl-slot${empty ? ' empty' : ''}${open ? ' open' : ''}`}>
+      <div className="fl-slot-row">
+        <button className="fl-caret" disabled={empty} onClick={onToggleOpen} title={open ? 'Close editor' : 'Open editor'}>
           {open ? '▾' : '▸'}
         </button>
+        <div className="fl-slot-name" onClick={() => setMenu(!menu)} title="Click to choose the effect">
+          {empty ? <i>Slot {index + 1}</i> : <span className="fx-name">{effectLabel(slot.type)}</span>}
+          {!empty && !open && <span className="fx-summary">{summary(slot)}</span>}
+        </div>
+        {menu && <EffectMenu current={slot.type} onPick={pick} onClose={() => setMenu(false)} />}
+
+        <button
+          className={`fl-roundbtn${panelOpen ? ' on' : ''}`}
+          disabled={empty}
+          title={isVst ? (panelOpen ? 'Plug-in panel is open (click to bring it to the front)' : 'Open the plug-in panel') : 'Edit'}
+          onClick={isVst ? onOpenPanel : onToggleOpen}
+        >
+          <Icon name="window" size={11} />
+        </button>
+        <button className={`fl-slot-led${slot.enabled && !empty ? ' on' : ''}`} disabled={empty} title="Enable / disable this effect" onClick={() => set({ enabled: !slot.enabled })} />
       </div>
-      {!open && !empty && <div className="slot-summary">{summary(slot)}</div>}
-      {editor}
+      {editor && <div className="fl-slot-editor">{editor}</div>}
     </div>
   )
 }

@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AppState, EngineStatus, PhysicalDevice, Slot, Strip } from '../../shared/types'
 import { changedName, newStrip } from '../../shared/effects'
 import { setLevels } from './levelStore'
-import { RightPanel } from './components/RightPanel'
-import { StripView } from './components/StripView'
+import { FlRightPanel } from './components/FlRightPanel'
+import { FlStrip } from './components/FlStrip'
 
 const uid = (): string => Math.random().toString(36).slice(2, 10)
 
@@ -15,7 +15,9 @@ export function App(): ReactElement {
   const [status, setStatus] = useState<EngineStatus | null>(null)
   const [message, setMessage] = useState('')
   const [hint, setHint] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState('')
   const [saveName, setSaveName] = useState<string | null>(null) // preset name dialog
+  const [openPanels, setOpenPanels] = useState<Set<string>>(new Set()) // 'stripId:slot' of open plug-in windows
   const stateRef = useRef<AppState | null>(null)
   stateRef.current = state
   const loaded = useRef(false)
@@ -39,6 +41,25 @@ export function App(): ReactElement {
       s.onLevels(setLevels),
       s.onStatus(setStatus),
       s.onMessage(flash),
+      s.onPanelState((id, slot, extra) =>
+        setState((cur) =>
+          cur
+            ? {
+                ...cur,
+                strips: cur.strips.map((x) =>
+                  x.id === id ? { ...x, slots: x.slots.map((sl, k) => (k === slot && sl.type === 'vst' ? { ...sl, extra } : sl)) } : x
+                )
+              }
+            : cur
+        )
+      ),
+      s.onPanelClosed((id, slot) =>
+        setOpenPanels((cur) => {
+          const n = new Set(cur)
+          n.delete(`${id}:${slot}`)
+          return n
+        })
+      ),
       s.onAssigned((id, virtualId) =>
         setState((cur) => (cur ? { ...cur, strips: cur.strips.map((x) => (x.id === id ? { ...x, virtualId } : x)) } : cur))
       )
@@ -114,6 +135,17 @@ export function App(): ReactElement {
     void window.studio.status().then(setStatus)
   }
 
+  const openPanel = async (s: Strip, slotIndex: number): Promise<void> => {
+    const slot = s.slots[slotIndex]
+    if (slot.type !== 'vst') return
+    try {
+      await window.studio.openPanel(s.id, slotIndex, slot.library, slot.extra)
+      setOpenPanels((cur) => new Set(cur).add(`${s.id}:${slotIndex}`))
+    } catch (e) {
+      flash(`Plug-in panel: ${(e as Error).message}`)
+    }
+  }
+
   const applyPreset = async (s: Strip, name: string): Promise<void> => {
     const p = await window.studio.loadPreset(name)
     if (p) patchStrip(s.id, { slots: p.slots, volumeDb: p.volumeDb, preset: name })
@@ -139,33 +171,63 @@ export function App(): ReactElement {
   return (
     <div className="app">
       <div className="main">
-        <section className="strips">
-          {strips.map((s, i) => (
-            <StripView
-              key={s.id}
-              strip={s}
-              index={i}
-              selected={s.id === state.selected}
-              presets={presets}
-              onSelect={() => state.selected !== s.id && setState({ ...state, selected: s.id })}
-              onChange={(p) => patchStrip(s.id, p)}
-              onRename={(n) => renameStrip(s, n)}
-              onDelete={() => void deleteStrip(s.id)}
-              onPreset={(n) => void applyPreset(s, n)}
-              onSavePreset={() => setSaveName(s.preset || '')}
-            />
-          ))}
-          <button className="add" onClick={addStrip} title="Add a virtual device">
-            +
-          </button>
+        <section className="fl-left">
+          <div className="fl-topbar">
+            <button className="fl-appicon" title="Equalizer APO Studio" />
+            <button className="fl-plus" onClick={addStrip} title="Add a virtual device">
+              +
+            </button>
+            <div className="fl-select preset">
+              <select
+                disabled={!selected}
+                value={selected?.preset ?? ''}
+                title="Preset of the selected strip"
+                onChange={(e) => selected && e.target.value && void applyPreset(selected, e.target.value)}
+              >
+                <option value="">{presets.length ? '(preset)' : '(no presets yet)'}</option>
+                {presets.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button className="fl-savepreset" disabled={!selected} title="Save the effects of the selected strip as a preset" onClick={() => selected && setSaveName(selected.preset || '')}>
+              Save
+            </button>
+            <button className="fl-savepreset danger" disabled={!selected} title="Delete the selected virtual device" onClick={() => selected && (confirmDelete === selected.id ? (setConfirmDelete(''), void deleteStrip(selected.id)) : setConfirmDelete(selected.id))}>
+              {selected && confirmDelete === selected.id ? 'Really?' : 'Delete'}
+            </button>
+          </div>
+
+          <div className="fl-strips">
+            {strips.map((s, i) => (
+              <FlStrip
+                key={s.id}
+                strip={s}
+                index={i}
+                selected={s.id === state.selected}
+                onSelect={() => state.selected !== s.id && setState({ ...state, selected: s.id })}
+                onChange={(p) => patchStrip(s.id, p)}
+                onRename={(n) => renameStrip(s, n)}
+              />
+            ))}
+            <button className="fl-plus-side" onClick={addStrip} title="Add a virtual device">
+              +
+            </button>
+          </div>
         </section>
 
-        <RightPanel
+        <FlRightPanel
           strip={selected}
           devices={devices}
           hint={virtualHint}
+          openPanels={openPanels}
           onChooseDevice={(d) => selected && void chooseDevice(selected, d)}
           onSlotChange={(i, slot: Slot) => selected && patchStrip(selected.id, (s) => ({ slots: s.slots.map((x, k) => (k === i ? slot : x)) }))}
+          onEqChange={(eq) => selected && patchStrip(selected.id, { eq })}
+          onPatch={(patch) => selected && patchStrip(selected.id, patch)}
+          onOpenPanel={(i) => selected && void openPanel(selected, i)}
         />
       </div>
 

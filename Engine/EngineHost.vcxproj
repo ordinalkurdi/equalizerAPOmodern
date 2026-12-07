@@ -288,6 +288,7 @@
     </ClCompile>
     <ClCompile Include="EngineHost.cpp" />
     <ClCompile Include="VirtualDeviceStream.cpp" />
+    <ClCompile Include="PluginPanel.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\helpers\MemoryHelper.h" />

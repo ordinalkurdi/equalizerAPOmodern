@@ -25,6 +25,19 @@ export type Slot = { enabled: boolean } & (
   | { type: 'custom'; line: string }
 )
 
+/** One band of the built-in 3 band channel equalizer (low shelf / mid peak / high shelf) */
+export interface EqBand {
+  gain: number // dB
+  freq: number // Hz
+  q: number
+}
+
+export interface ChannelEq {
+  low: EqBand
+  mid: EqBand
+  high: EqBand
+}
+
 /** One strip = one virtual device ("<original> (Changed)") */
 export interface Strip {
   id: string
@@ -38,6 +51,14 @@ export interface Strip {
   volumeDb: number
   muted: boolean
   enabled: boolean // bypass switch of the whole strip
+  pan: number // -1 (left) .. +1 (right)
+  swap: boolean // swap left / right
+  invert: boolean // invert the phase
+  mono: boolean // mix to mono
+  delayMs: number
+  delayOn: boolean
+  latencyMs: number // buffer of the audio stream (engine)
+  eq: ChannelEq
   slots: Slot[]
 }
 
@@ -79,10 +100,17 @@ export interface StudioApi {
   savePreset(name: string, strip: Strip): Promise<boolean>
   loadPreset(name: string): Promise<Pick<Strip, 'slots' | 'volumeDb'> | null>
   pickFile(kind: 'ir' | 'vst'): Promise<string | null>
+  /** open the plug-in's own window (VST2 / VST3). Rejects with a readable error. */
+  openPanel(stripId: string, slot: number, library: string, extra: string): Promise<void>
+  closePanel(stripId: string, slot: number): Promise<void>
+  windowControl(action: 'minimize' | 'maximize' | 'close'): Promise<void>
   onLevels(cb: (levels: Record<string, number>) => void): () => void
   onStatus(cb: (status: EngineStatus) => void): () => void
   onMessage(cb: (text: string) => void): () => void
   onAssigned(cb: (stripId: string, virtualId: string) => void): () => void
+  /** the plug-in changed a parameter in its panel: new options string for the slot (ChunkData ...) */
+  onPanelState(cb: (stripId: string, slot: number, extra: string) => void): () => void
+  onPanelClosed(cb: (stripId: string, slot: number) => void): () => void
 }
 
 declare global {
